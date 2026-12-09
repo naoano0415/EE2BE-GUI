@@ -248,12 +248,15 @@ public final class ProxySession {
     private void connectUpstream(InetSocketAddress target) {
         CompletableFuture.runAsync(() -> {
             try {
-                int targetProtocol = resolveUpstreamProtocol(target);
-                BedrockCodec codec = CodecRegistry.getBedrockCodec(targetProtocol);
-                if (codec == null) {
-                    log.warn("[Session:{}] Upstream protocol {} is not directly registered; using closest supported codec",
-                            eduUsername, targetProtocol);
-                    codec = CodecRegistry.defaultUpstreamForDownstream(downstreamCodec.getProtocolVersion());
+                int detectedProtocol = (config.upstreamProtocol > 0) ? config.upstreamProtocol : resolveUpstreamProtocol(target);
+                BedrockCodec codec = CodecRegistry.resolveUpstreamCodec(
+                        detectedProtocol,
+                        downstreamCodec.getProtocolVersion(),
+                        config.upstreamProtocol
+                );
+                if (config.upstreamProtocol <= 0 && CodecRegistry.getBedrockCodec(detectedProtocol) == null) {
+                    log.info("[Session:{}] Upstream protocol {} not directly registered; using compatible codec {} ({})",
+                            eduUsername, detectedProtocol, codec.getProtocolVersion(), codec.getMinecraftVersion());
                 }
                 this.upstreamCodec = codec;
 

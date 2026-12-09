@@ -2,6 +2,8 @@ package com.ee2be.protocol;
 
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.data.GameRuleData;
+import org.cloudburstmc.protocol.bedrock.data.ParticleType;
+import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataMap;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
@@ -55,6 +57,20 @@ public final class PacketTranslator {
             LabTablePacket.class,
             LessonProgressPacket.class,
             NpcDialoguePacket.class
+    );
+
+    /** v2168+ ParticleTypes that do not exist in v1001/v1002 (26.30). */
+    private static final Set<ParticleType> V2168_ONLY_PARTICLES = Set.of(
+            ParticleType.ORANGE_POPLAR_LEAVES,
+            ParticleType.RED_POPLAR_LEAVES,
+            ParticleType.YELLOW_POPLAR_LEAVES
+    );
+
+    /** v2168+ SoundEvents that do not exist in v1001/v1002 (26.30). */
+    private static final Set<SoundEvent> V2168_ONLY_SOUNDS = Set.of(
+            SoundEvent.MOUNT,
+            SoundEvent.DISMOUNT,
+            SoundEvent.STRAW_BED_BREAK_LEAVE
     );
 
     private final boolean logPackets;
@@ -149,6 +165,8 @@ public final class PacketTranslator {
             return null;
         }
 
+        boolean pre26_40Downstream = !CodecRegistry.is26_40OrHigher(downstreamCodec.getProtocolVersion());
+
         switch (packet) {
             case StartGamePacket startGame -> adaptStartGame(startGame);
             case PlayerListPacket playerList -> adaptPlayerList(playerList);
@@ -159,6 +177,21 @@ public final class PacketTranslator {
             case AddEntityPacket addEntity -> sanitizeEntityData(addEntity.getMetadata(), downstreamCodec);
             case SetEntityDataPacket setEntityData -> sanitizeEntityData(setEntityData.getMetadata(), downstreamCodec);
             case TextPacket text -> adaptServerText(text);
+            case LevelEventPacket levelEvent -> {
+                if (pre26_40Downstream && levelEvent.getType() instanceof ParticleType pt && V2168_ONLY_PARTICLES.contains(pt)) {
+                    return null;
+                }
+            }
+            case LevelEventGenericPacket levelEventGeneric -> {
+                if (pre26_40Downstream && levelEventGeneric.getType() instanceof ParticleType pt && V2168_ONLY_PARTICLES.contains(pt)) {
+                    return null;
+                }
+            }
+            case LevelSoundEventPacket soundEvent -> {
+                if (pre26_40Downstream && soundEvent.getSound() != null && V2168_ONLY_SOUNDS.contains(soundEvent.getSound())) {
+                    return null;
+                }
+            }
             default -> {
                 // Forward as-is (blocks, chunks, inventory, movement, combat, etc.)
             }
@@ -314,11 +347,20 @@ public final class PacketTranslator {
         if (metadata == null || metadata.isEmpty()) {
             return;
         }
-        var helper = targetCodec.createHelper();
+        boolean pre26_40 = !CodecRegistry.is26_40OrHigher(targetCodec.getProtocolVersion());
+
         // Sanitize flags first
         EnumMap<EntityFlag, Boolean> flags = metadata.getFlags();
         if (flags != null && !flags.isEmpty()) {
-            flags.entrySet().removeIf(e -> e.getKey() == null || e.getValue() == null);
+            flags.entrySet().removeIf(e -> e.getKey() == null || e.getValue() == null
+                    || (pre26_40 && e.getKey() == EntityFlag.NOT_PICKABLE_FROM_INSIDE));
+        }
+        if (pre26_40) {
+            metadata.remove(EntityDataTypes.UNKNOWN_HORSE_INT_25);
+            Object particle = metadata.get(EntityDataTypes.AREA_EFFECT_CLOUD_PARTICLE);
+            if (particle instanceof ParticleType pt && V2168_ONLY_PARTICLES.contains(pt)) {
+                metadata.remove(EntityDataTypes.AREA_EFFECT_CLOUD_PARTICLE);
+            }
         }
         // Remove null values that could cause NPE during encoding
         Iterator<Map.Entry<EntityDataType<?>, Object>> it = metadata.entrySet().iterator();

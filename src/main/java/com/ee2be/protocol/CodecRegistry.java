@@ -103,6 +103,36 @@ public final class CodecRegistry {
         return Bedrock_v2225.CODEC;
     }
 
+    /**
+     * Resolves the best upstream Bedrock codec for a session.
+     * <ul>
+     *   <li>If {@code forcedProtocol > 0} is registered, it is used directly.</li>
+     *   <li>If {@code detectedProtocol} is an exact match, it is used.</li>
+     *   <li>If {@code detectedProtocol >= 2168} (26.40+, e.g. GeyserMC reporting 26.70),
+     *       falls back to {@code Bedrock_v2168_hotfix4} (26.40) — accepted by 26.40–26.70 servers
+     *       while staying as close as possible to Education Edition 26.30.</li>
+     *   <li>Otherwise falls back to {@link #defaultUpstreamForDownstream(int)}.</li>
+     * </ul>
+     */
+    public static BedrockCodec resolveUpstreamCodec(int detectedProtocol, int downstreamProtocol, int forcedProtocol) {
+        if (forcedProtocol > 0) {
+            BedrockCodec forced = BEDROCK_CODECS.get(forcedProtocol);
+            if (forced != null) {
+                return forced;
+            }
+        }
+        if (detectedProtocol > 0) {
+            BedrockCodec exact = BEDROCK_CODECS.get(detectedProtocol);
+            if (exact != null) {
+                return exact;
+            }
+            if (detectedProtocol >= Bedrock_v2168.CODEC.getProtocolVersion()) {
+                return Bedrock_v2168_hotfix4.CODEC;
+            }
+        }
+        return defaultUpstreamForDownstream(downstreamProtocol);
+    }
+
     public static BedrockCodec latestBedrock() {
         return Bedrock_v2225.CODEC;
     }

@@ -15,7 +15,7 @@ public final class ServerEditDialog extends JDialog {
         super(owner, true);
         setUndecorated(true);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setSize(340, 310);
+        setSize(340, 365);
         setLocationRelativeTo(owner);
         setShape(new RoundRectangle2D.Double(0, 0, getWidth(), getHeight(), 14, 14));
 
@@ -50,6 +50,20 @@ public final class ServerEditDialog extends JDialog {
         JTextField portField = Theme.createTextField(existing != null ? String.valueOf(existing.port) : "19132", "19132");
         Theme.ToggleSwitch onlineSwitch = new Theme.ToggleSwitch(existing == null || existing.onlineMode);
 
+        String[] protoLabels = {"自動（推奨）", "26.30 (1001)", "26.40 (2168)", "26.63 (2225)"};
+        int[] protoValues = {0, 1001, 2168, 2225};
+        JComboBox<String> protoBox = new JComboBox<>(protoLabels);
+        protoBox.setFont(Theme.FONT_BODY);
+        protoBox.setBackground(Theme.bgInput());
+        protoBox.setForeground(Theme.textPrimary());
+        int currentProto = existing != null ? existing.protocolVersion : 0;
+        for (int i = 0; i < protoValues.length; i++) {
+            if (protoValues[i] == currentProto) {
+                protoBox.setSelectedIndex(i);
+                break;
+            }
+        }
+
         body.add(fieldBlock("サーバー名", nameField));
         body.add(Box.createVerticalStrut(10));
 
@@ -79,6 +93,8 @@ public final class ServerEditDialog extends JDialog {
         onlineRow.add(ol, BorderLayout.WEST);
         onlineRow.add(onlineSwitch, BorderLayout.EAST);
         body.add(onlineRow);
+        body.add(Box.createVerticalStrut(10));
+        body.add(fieldBlock("接続プロトコル", protoBox));
 
         JLabel errLbl = new JLabel(" ");
         errLbl.setFont(Theme.FONT_SMALL);
@@ -115,7 +131,8 @@ public final class ServerEditDialog extends JDialog {
             }
             String name = nameField.getText().trim();
             if (name.isBlank()) name = host;
-            onSave.accept(new GuiConfig.ServerPreset(name, host, port, onlineSwitch.isSelected()));
+            int selectedProto = protoValues[Math.max(0, protoBox.getSelectedIndex())];
+            onSave.accept(new GuiConfig.ServerPreset(name, host, port, onlineSwitch.isSelected(), selectedProto));
             dispose();
         });
 

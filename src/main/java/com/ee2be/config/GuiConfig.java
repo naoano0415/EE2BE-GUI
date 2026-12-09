@@ -23,6 +23,7 @@ public final class GuiConfig {
     public String upstreamHost = "geo.hivebedrock.network";
     public int upstreamPort = 19132;
     public boolean onlineMode = true;
+    public int upstreamProtocol = 0; // 0 = auto
     public int icePort = 19133;
     public boolean darkMode = true;
 
@@ -60,14 +61,20 @@ public final class GuiConfig {
         public String host;
         public int port;
         public boolean onlineMode = true;
+        public int protocolVersion = 0; // 0 = auto, 1001 = 26.30, 2168 = 26.40, 2225 = 26.63
 
         public ServerPreset() {}
 
         public ServerPreset(String name, String host, int port, boolean onlineMode) {
+            this(name, host, port, onlineMode, 0);
+        }
+
+        public ServerPreset(String name, String host, int port, boolean onlineMode, int protocolVersion) {
             this.name = name;
             this.host = host;
             this.port = port;
             this.onlineMode = onlineMode;
+            this.protocolVersion = protocolVersion;
         }
     }
 

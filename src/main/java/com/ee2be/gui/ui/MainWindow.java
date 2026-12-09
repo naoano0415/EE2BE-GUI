@@ -499,6 +499,7 @@ public final class MainWindow extends JFrame {
         config.upstreamHost = srv.host;
         config.upstreamPort = srv.port;
         config.onlineMode = srv.onlineMode;
+        config.upstreamProtocol = srv.protocolVersion;
         config.save();
         refreshState();
     }
