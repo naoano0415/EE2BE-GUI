@@ -2,8 +2,11 @@ package com.ee2be.proxy;
 
 import com.ee2be.auth.XboxAuthManager;
 import com.ee2be.config.GuiConfig;
+import com.ee2be.config.ProxyConfig;
 import com.ee2be.config.Socks5Support;
 import com.ee2be.nethernet.NetherNetListener;
+import com.ee2be.nethernet.PlayFabTokenManager;
+import io.github.sendablemetatype.netty.channel.nethernet.signaling.ProxiedXboxRpcSignaling;
 import io.github.sendablemetatype.netty.channel.nethernet.signaling.SignalingState;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
@@ -12,13 +15,14 @@ import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Coordinates the local desktop EE2BE proxy lifecycle (NetherNet listener,
- * Xbox Auth, SOCKS5 routing, and active Education Edition sessions).
+ * Coordinates the local desktop EE2BE proxy lifecycle using the shared EE2BE CLI core package.
  */
 public final class ProxyManager {
     private static final Logger log = LoggerFactory.getLogger(ProxyManager.class);
@@ -35,8 +39,14 @@ public final class ProxyManager {
 
     public ProxyManager(GuiConfig config) {
         this.config = config;
-        Socks5Support.apply(config.socks5);
         this.xboxAuth = new XboxAuthManager(GuiConfig.xboxCacheFile());
+        refreshProxySettings();
+    }
+
+    public void refreshProxySettings() {
+        Socks5Support.apply(config.socks5);
+        PlayFabTokenManager.setProxySupplier(Socks5Support::toJavaProxy);
+        xboxAuth.setProxyHandler(Socks5Support.toMinecraftAuthProxyHandler());
     }
 
     public void setStatusChangeCallback(Runnable callback) {
@@ -69,12 +79,35 @@ public final class ProxyManager {
         return activeSessions.size();
     }
 
+    private ProxyConfig toCoreConfig() {
+        Path nnDir = GuiConfig.nethernetDir();
+        ProxyConfig.UpstreamConfig up = new ProxyConfig.UpstreamConfig(
+                config.upstreamHost,
+                config.upstreamPort,
+                config.onlineMode,
+                GuiConfig.xboxCacheFile(),
+                "",
+                config.upstreamProtocol
+        );
+        ProxyConfig.NetherNetConfig nn = new ProxyConfig.NetherNetConfig(
+                "0.0.0.0",
+                config.icePort,
+                nnDir.resolve("identity.pem"),
+                nnDir.resolve("connection-id.yml"),
+                "WARNING",
+                List.of(),
+                List.of(),
+                new ProxyConfig.HttpSignalingConfig(false, 19134)
+        );
+        ProxyConfig.GeneralConfig gen = new ProxyConfig.GeneralConfig(4, true, true, false);
+        return new ProxyConfig(up, nn, gen);
+    }
+
     public synchronized void start() throws Exception {
         if (isRunning()) {
             return;
         }
-        Socks5Support.apply(config.socks5);
-        xboxAuth.refreshProxySettings();
+        refreshProxySettings();
 
         if (config.socks5.isActive()) {
             log.info("[Proxy] SOCKS5 enabled ({}:{}) for Auth / PlayFab / Signaling (Bedrock server stays direct)",
@@ -87,10 +120,15 @@ public final class ProxyManager {
                 Math.max(2, Runtime.getRuntime().availableProcessors()),
                 NioIoHandler.newFactory()
         );
-        this.listener = new NetherNetListener(config, this::handleNewSession, state -> {
-            this.signalingState = state;
-            notifyStatusChanged();
-        });
+        this.listener = new NetherNetListener(
+                toCoreConfig(),
+                this::handleNewSession,
+                state -> {
+                    this.signalingState = state;
+                    notifyStatusChanged();
+                },
+                ProxiedXboxRpcSignaling::create
+        );
         this.listener.start();
         notifyStatusChanged();
     }
@@ -115,7 +153,7 @@ public final class ProxyManager {
 
     private void handleNewSession(BedrockServerSession downstream) {
         ProxySession session = new ProxySession(
-                config,
+                toCoreConfig(),
                 xboxAuth,
                 upstreamGroup,
                 transferRedirects,

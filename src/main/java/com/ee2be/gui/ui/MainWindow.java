@@ -773,8 +773,7 @@ public final class MainWindow extends JFrame {
         }
         config.socks5 = s;
         config.save();
-        Socks5Support.apply(s);
-        proxyManager.getXboxAuth().refreshProxySettings();
+        proxyManager.refreshProxySettings();
         refreshState();
         socksStatusLabel.setForeground(Theme.success());
         socksStatusLabel.setText(proxyManager.isRunning() ? "保存済（反映には再起動）" : "保存しました");
