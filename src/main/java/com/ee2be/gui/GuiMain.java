@@ -3,7 +3,6 @@ package com.ee2be.gui;
 import com.ee2be.config.GuiConfig;
 import com.ee2be.gui.ui.MainWindow;
 import com.ee2be.gui.ui.Theme;
-import com.ee2be.proxy.ProxyManager;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 
@@ -11,16 +10,21 @@ import javax.swing.*;
 
 /**
  * Entry point for the EE2BE Windows Desktop GUI application.
- * Runs completely without Administrator privileges.
+ * Shows the window immediately and defers heavy proxy/auth/logging initialization
+ * to a background thread for near-instant startup.
  */
 public final class GuiMain {
     public static void main(String[] args) {
         System.setProperty("awt.useSystemAAFontSettings", "on");
         System.setProperty("swing.aatext", "true");
+        // Frameless window does not use FlatLaf's Windows titlebar DLL;
+        // skipping native DLL extraction avoids %TEMP% writes and Windows Defender delays.
+        System.setProperty("flatlaf.useNativeLibrary", "false");
+
+        GuiConfig config = GuiConfig.load();
+        Theme.setDark(config.darkMode);
 
         SwingUtilities.invokeLater(() -> {
-            GuiConfig config = GuiConfig.load();
-            Theme.setDark(config.darkMode);
             try {
                 if (config.darkMode) {
                     FlatDarkLaf.setup();
@@ -39,9 +43,9 @@ public final class GuiMain {
             } catch (Exception ignored) {
             }
 
-            ProxyManager manager = new ProxyManager(config);
-            MainWindow window = new MainWindow(manager);
+            MainWindow window = new MainWindow(config);
             window.setVisible(true);
+            window.startBackgroundInit();
         });
     }
 }

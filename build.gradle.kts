@@ -25,14 +25,17 @@ val webrtcJavaVersion = "1.0.1-sm.1"
 
 dependencies {
     // Core proxy engine from EE2BE CLI package (auto-substituted with local ../cli when present)
-    implementation("com.github.naoano0415:EE2BE:main-SNAPSHOT")
+    implementation("com.github.naoano0415:EE2BE:main-SNAPSHOT") {
+        // Exclude multi-OS WebRTC natives from CLI; Windows desktop app only needs windows-x86_64
+        exclude(group = "io.github.sendablemetatype.webrtc", module = "webrtc-java")
+    }
+
+    // Windows x64 WebRTC native library ONLY (cuts ~30 MB of unused Linux/macOS binaries)
+    runtimeOnly("io.github.sendablemetatype.webrtc:webrtc-java:$webrtcJavaVersion:windows-x86_64")
 
     // SOCKS5 proxy handler for Xbox RPC signaling WebSocket
     implementation(platform("io.netty:netty-bom:$nettyVersion"))
     implementation("io.netty:netty-handler-proxy")
-
-    // WebRTC native library for Windows x64 (desktop app)
-    runtimeOnly("io.github.sendablemetatype.webrtc:webrtc-java:$webrtcJavaVersion:windows-x86_64")
 
     // Modern Windows Swing Look & Feel
     implementation("com.formdev:flatlaf:3.5.4")
@@ -43,13 +46,35 @@ dependencies {
 
 application {
     mainClass.set("com.ee2be.gui.GuiMain")
-    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
+    applicationDefaultJvmArgs = listOf(
+        "--enable-native-access=ALL-UNNAMED",
+        "-Dflatlaf.useNativeLibrary=false"
+    )
 }
 
 tasks {
     withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
         options.release.set(25)
+    }
+
+    jar {
+        archiveBaseName.set("ee2be-gui")
+        archiveVersion.set("")
+        manifest {
+            attributes(
+                "Main-Class" to "com.ee2be.gui.GuiMain",
+                "Enable-Native-Access" to "ALL-UNNAMED"
+            )
+        }
+    }
+
+    // Stage modular JARs (tiny app JAR + separate dependency JARs) for fast jpackage startup
+    register<Sync>("prepareJpackageInput") {
+        dependsOn(jar)
+        into(layout.buildDirectory.dir("jpackage-input"))
+        from(jar.get().archiveFile)
+        from(configurations.runtimeClasspath)
     }
 
     shadowJar {
@@ -66,6 +91,6 @@ tasks {
     }
 
     build {
-        dependsOn(shadowJar)
+        dependsOn(jar)
     }
 }

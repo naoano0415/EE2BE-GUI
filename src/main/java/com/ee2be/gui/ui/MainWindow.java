@@ -31,7 +31,7 @@ public final class MainWindow extends JFrame {
     private static final String TAB_PROXY = "proxy";
     private static final String TAB_LOGS = "logs";
 
-    private final ProxyManager proxyManager;
+    private volatile ProxyManager proxyManager;
     private final GuiConfig config;
     private final AtomicBoolean proxyBusy = new AtomicBoolean(false);
 
@@ -62,10 +62,9 @@ public final class MainWindow extends JFrame {
 
     private JTextPane logPane;
 
-    public MainWindow(ProxyManager proxyManager) {
+    public MainWindow(GuiConfig config) {
         super("EE2BE");
-        this.proxyManager = proxyManager;
-        this.config = proxyManager.getConfig();
+        this.config = config;
 
         setUndecorated(true);
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
@@ -73,20 +72,24 @@ public final class MainWindow extends JFrame {
         setResizable(false);
         setLocationRelativeTo(null);
         setShape(new RoundRectangle2D.Double(0, 0, getWidth(), getHeight(), 16, 16));
-        setIconImages(List.of(
-                Theme.createAppIcon(16),
-                Theme.createAppIcon(32),
-                Theme.createAppIcon(64),
-                Theme.createAppIcon(128)
-        ));
+        setIconImage(Theme.createAppIcon(64));
 
         buildUi();
+    }
 
-        GuiLogAppender.addListener(entry -> SwingUtilities.invokeLater(() -> appendLog(entry)));
-        proxyManager.setStatusChangeCallback(() -> SwingUtilities.invokeLater(this::refreshState));
-
+    /**
+     * Initializes ProxyManager, Logback appender, and cached Xbox session off the EDT
+     * after the window is already visible.
+     */
+    public void startBackgroundInit() {
         Thread init = new Thread(() -> {
-            proxyManager.getXboxAuth().loadCached();
+            GuiLogAppender.addListener(entry -> SwingUtilities.invokeLater(() -> appendLog(entry)));
+            ProxyManager manager = new ProxyManager(config);
+            manager.setStatusChangeCallback(() -> SwingUtilities.invokeLater(this::refreshState));
+            this.proxyManager = manager;
+            SwingUtilities.invokeLater(this::refreshState);
+
+            manager.getXboxAuth().loadCached();
             SwingUtilities.invokeLater(this::refreshState);
         }, "ee2be-init");
         init.setDaemon(true);
@@ -141,9 +144,10 @@ public final class MainWindow extends JFrame {
     }
 
     private void closeApp() {
-        if (proxyManager.isRunning()) {
+        ProxyManager pm = this.proxyManager;
+        if (pm != null && pm.isRunning()) {
             new Thread(() -> {
-                proxyManager.stop();
+                pm.stop();
                 System.exit(0);
             }, "ee2be-shutdown").start();
         } else {
@@ -655,8 +659,9 @@ public final class MainWindow extends JFrame {
     // =========================================================================
 
     private void toggleProxy() {
-        if (!proxyBusy.compareAndSet(false, true)) return;
-        boolean running = proxyManager.isRunning();
+        ProxyManager pm = this.proxyManager;
+        if (pm == null || !proxyBusy.compareAndSet(false, true)) return;
+        boolean running = pm.isRunning();
         powerBtn.setEnabled(false);
         powerBtn.setState(Theme.PowerButton.State.CONNECTING);
         statusLabel.setText(running ? "停止中..." : "起動中...");
@@ -664,9 +669,9 @@ public final class MainWindow extends JFrame {
         Thread t = new Thread(() -> {
             try {
                 if (running) {
-                    proxyManager.stop();
+                    pm.stop();
                 } else {
-                    proxyManager.start();
+                    pm.start();
                 }
             } catch (Exception ex) {
                 SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(
@@ -684,24 +689,28 @@ public final class MainWindow extends JFrame {
     }
 
     private void handleXboxAuth() {
-        if (proxyManager.getXboxAuth().isAuthenticated()) {
+        ProxyManager pm = this.proxyManager;
+        if (pm == null) return;
+        if (pm.getXboxAuth().isAuthenticated()) {
             int res = JOptionPane.showConfirmDialog(
                     this,
-                    proxyManager.getXboxAuth().getDisplayName() + " からログアウトしますか？",
+                    pm.getXboxAuth().getDisplayName() + " からログアウトしますか？",
                     "Xbox Live",
                     JOptionPane.YES_NO_OPTION
             );
             if (res == JOptionPane.YES_OPTION) {
-                proxyManager.getXboxAuth().logout();
+                pm.getXboxAuth().logout();
                 refreshState();
             }
         } else {
-            new XboxLoginDialog(this, proxyManager.getXboxAuth(), this::refreshState).setVisible(true);
+            new XboxLoginDialog(this, pm.getXboxAuth(), this::refreshState).setVisible(true);
         }
     }
 
     private void copyConnectionId() {
-        String id = proxyManager.getConnectionId();
+        ProxyManager pm = this.proxyManager;
+        if (pm == null) return;
+        String id = pm.getConnectionId();
         if (id == null || id.isBlank()) return;
         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(id), null);
         copyBtn.setText("コピー済");
@@ -773,17 +782,21 @@ public final class MainWindow extends JFrame {
         }
         config.socks5 = s;
         config.save();
-        proxyManager.refreshProxySettings();
+        ProxyManager pm = this.proxyManager;
+        if (pm != null) {
+            pm.refreshProxySettings();
+        }
         refreshState();
         socksStatusLabel.setForeground(Theme.success());
-        socksStatusLabel.setText(proxyManager.isRunning() ? "保存済（反映には再起動）" : "保存しました");
+        socksStatusLabel.setText(pm != null && pm.isRunning() ? "保存済（反映には再起動）" : "保存しました");
     }
 
     private void refreshState() {
         if (powerBtn == null) return;
-        boolean running = proxyManager.isRunning();
-        SignalingState sig = proxyManager.getSignalingState();
-        String id = proxyManager.getConnectionId();
+        ProxyManager pm = this.proxyManager;
+        boolean running = pm != null && pm.isRunning();
+        SignalingState sig = pm != null ? pm.getSignalingState() : SignalingState.CLOSED;
+        String id = pm != null ? pm.getConnectionId() : null;
 
         if (!running) {
             powerBtn.setState(Theme.PowerButton.State.STOPPED);
@@ -824,8 +837,8 @@ public final class MainWindow extends JFrame {
             activeModePill.update("Offline", Theme.warningSoft(), Theme.warning());
         }
 
-        if (proxyManager.getXboxAuth().isAuthenticated()) {
-            String name = proxyManager.getXboxAuth().getDisplayName();
+        if (pm != null && pm.getXboxAuth().isAuthenticated()) {
+            String name = pm.getXboxAuth().getDisplayName();
             topXboxPill.update("● " + (name != null ? name : "Xbox"), Theme.successSoft(), Theme.success());
         } else {
             topXboxPill.update("Xbox ログイン", Theme.subtlePillBg(), Theme.textPrimary());

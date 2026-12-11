@@ -2,8 +2,6 @@ package com.ee2be.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +15,6 @@ import java.util.List;
  * Stored in {@code %LOCALAPPDATA%\EE2BE-GUI} so no administrator privileges are ever required.
  */
 public final class GuiConfig {
-    private static final Logger log = LoggerFactory.getLogger(GuiConfig.class);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     public String upstreamHost = "geo.hivebedrock.network";
@@ -101,7 +98,7 @@ public final class GuiConfig {
         try {
             Files.createDirectories(base);
         } catch (IOException e) {
-            log.warn("Failed to create app data directory {}: {}", base, e.getMessage());
+            System.err.println("Failed to create app data directory " + base + ": " + e.getMessage());
         }
         return base;
     }
@@ -147,7 +144,7 @@ public final class GuiConfig {
                     return cfg;
                 }
             } catch (Exception e) {
-                log.warn("Failed to load config from {}: {}", file, e.getMessage());
+                System.err.println("Failed to load config from " + file + ": " + e.getMessage());
             }
         }
         GuiConfig fresh = new GuiConfig();
@@ -161,7 +158,7 @@ public final class GuiConfig {
             Files.createDirectories(file.getParent());
             Files.writeString(file, GSON.toJson(this), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            log.warn("Failed to save config: {}", e.getMessage());
+            System.err.println("Failed to save config: " + e.getMessage());
         }
     }
 }
