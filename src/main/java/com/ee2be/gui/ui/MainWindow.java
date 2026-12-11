@@ -702,9 +702,10 @@ public final class MainWindow extends JFrame {
                 } else {
                     pm.start();
                 }
-            } catch (Exception ex) {
+            } catch (Throwable ex) {
+                org.slf4j.LoggerFactory.getLogger(MainWindow.class).error("[GUI] Failed to toggle proxy: {}", ex.toString(), ex);
                 SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(
-                        this, ex.getMessage(), "エラー", JOptionPane.ERROR_MESSAGE));
+                        this, ex.toString(), "エラー", JOptionPane.ERROR_MESSAGE));
             } finally {
                 proxyBusy.set(false);
                 SwingUtilities.invokeLater(() -> {

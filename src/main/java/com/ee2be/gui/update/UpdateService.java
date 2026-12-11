@@ -24,7 +24,7 @@ import java.util.function.IntConsumer;
  */
 public final class UpdateService {
     public static final String REPO = "naoano0415/EE2BE-GUI";
-    public static final String FALLBACK_VERSION = "1.1.0";
+    public static final String FALLBACK_VERSION = "1.1.1";
     private static final String LATEST_RELEASE_API = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final String RELEASES_PAGE = "https://github.com/" + REPO + "/releases";
     private static final String USER_AGENT = "EE2BE-GUI-Updater/1.0";

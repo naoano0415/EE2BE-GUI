@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.ee2be.gui"
-version = "1.1.0"
+version = "1.1.1"
 
 java {
     toolchain {
@@ -30,7 +30,8 @@ dependencies {
         exclude(group = "io.github.sendablemetatype.webrtc", module = "webrtc-java")
     }
 
-    // Windows x64 WebRTC native library ONLY (cuts ~30 MB of unused Linux/macOS binaries)
+    // Windows x64 WebRTC Java API + native library ONLY (cuts ~30 MB of unused Linux/macOS binaries)
+    implementation("io.github.sendablemetatype.webrtc:webrtc-java:$webrtcJavaVersion")
     runtimeOnly("io.github.sendablemetatype.webrtc:webrtc-java:$webrtcJavaVersion:windows-x86_64")
 
     // SOCKS5 proxy handler for Xbox RPC signaling WebSocket
