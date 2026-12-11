@@ -3,6 +3,7 @@ package com.ee2be.gui.ui;
 import com.ee2be.config.GuiConfig;
 import com.ee2be.config.Socks5Support;
 import com.ee2be.gui.logging.GuiLogAppender;
+import com.ee2be.gui.update.UpdateService;
 import com.ee2be.proxy.ProxyManager;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
@@ -42,6 +43,8 @@ public final class MainWindow extends JFrame {
 
     // Live references rebuilt on theme switch
     private Theme.PillBadge topXboxPill;
+    private Theme.PillBadge updatePill;
+    private volatile UpdateService.ReleaseInfo availableUpdate;
     private Theme.PowerButton powerBtn;
     private JLabel statusLabel;
     private JLabel activeServerName;
@@ -91,6 +94,16 @@ public final class MainWindow extends JFrame {
 
             manager.getXboxAuth().loadCached();
             SwingUtilities.invokeLater(this::refreshState);
+
+            // Silent background check for GitHub Releases updates
+            try {
+                UpdateService.ReleaseInfo latest = UpdateService.checkForUpdate();
+                if (latest != null) {
+                    this.availableUpdate = latest;
+                    SwingUtilities.invokeLater(this::refreshState);
+                }
+            } catch (Exception ignored) {
+            }
         }, "ee2be-init");
         init.setDaemon(true);
         init.start();
@@ -183,6 +196,22 @@ public final class MainWindow extends JFrame {
             }
         });
         left.add(topXboxPill);
+
+        updatePill = new Theme.PillBadge("v" + UpdateService.currentVersion(), Theme.bgCard(), Theme.textMuted());
+        updatePill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        updatePill.setToolTipText("アップデート確認");
+        updatePill.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                new UpdateDialog(MainWindow.this, availableUpdate, () -> {
+                    ProxyManager pm = MainWindow.this.proxyManager;
+                    if (pm != null && pm.isRunning()) {
+                        pm.stop();
+                    }
+                }).setVisible(true);
+            }
+        });
+        left.add(updatePill);
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
         right.setOpaque(false);
@@ -842,6 +871,15 @@ public final class MainWindow extends JFrame {
             topXboxPill.update("● " + (name != null ? name : "Xbox"), Theme.successSoft(), Theme.success());
         } else {
             topXboxPill.update("Xbox ログイン", Theme.subtlePillBg(), Theme.textPrimary());
+        }
+
+        if (updatePill != null) {
+            UpdateService.ReleaseInfo upd = this.availableUpdate;
+            if (upd != null) {
+                updatePill.update("↑ v" + upd.version(), Theme.successSoft(), Theme.success());
+            } else {
+                updatePill.update("v" + UpdateService.currentVersion(), Theme.bgCard(), Theme.textMuted());
+            }
         }
 
         if (config.socks5.isActive()) {
